@@ -1,0 +1,80 @@
+require('dotenv').config();
+
+const express = require('express');
+
+const {
+    pool,
+    testConnection
+} = require('./config/db');
+
+const referenceRoutes = require('./routes/referenceRoutes');
+
+const app = express();
+
+const PORT = Number(process.env.PORT) || 5000;
+
+// Middleware
+app.use(express.json());
+
+// API home route
+app.get('/', (req, res) => {
+    res.json({
+        application: 'Service Desk',
+        version: '1.0.0',
+        status: 'Running'
+    });
+});
+
+// Database health check
+app.get('/api/health', async (req, res) => {
+    try {
+        await pool.query('SELECT 1');
+
+        res.status(200).json({
+            success: true,
+            server: 'Running',
+            database: 'Connected'
+        });
+
+    } catch (error) {
+        console.error(error.message);
+
+        res.status(503).json({
+            success: false,
+            server: 'Running',
+            database: 'Unavailable'
+        });
+    }
+});
+
+// Reference data routes
+app.use('/api', referenceRoutes);
+
+// Handle unknown routes
+app.use((req, res) => {
+    res.status(404).json({
+        success: false,
+        message: 'API endpoint not found'
+    });
+});
+
+// Start the backend after verifying the database
+async function startServer() {
+    try {
+        await testConnection();
+
+        app.listen(PORT, '127.0.0.1', () => {
+            console.log(
+                `Service Desk API running on http://127.0.0.1:${PORT}`
+            );
+        });
+
+    } catch (error) {
+        console.error('Failed to start server:');
+        console.error(error.message);
+
+        process.exit(1);
+    }
+}
+
+startServer();
