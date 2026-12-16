@@ -1,7 +1,8 @@
 # Service Desk
 
-An intelligent desktop based IT Service Desk Management System
-for organizations to manage IT incidents and service requests.
+An intelligent full-stack web-based IT Service Desk
+Management System for organizations to manage IT
+incidents and service requests.
 
 ## Project Objectives
 
@@ -14,7 +15,7 @@ for organizations to manage IT incidents and service requests.
 
 ## Technology Stack
 
-- Electron
+- Vite
 - React
 - Bootstrap
 - Node.js

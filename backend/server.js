@@ -9,6 +9,7 @@ const {
 
 const referenceRoutes = require('./routes/referenceRoutes');
 const authRoutes = require('./routes/authRoutes');
+const ticketRoutes = require('./routes/ticketRoutes');
 
 const app = express();
 
@@ -51,6 +52,7 @@ app.get('/api/health', async (req, res) => {
 // Reference data routes
 app.use('/api', referenceRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/tickets', ticketRoutes);
 
 // Handle unknown routes
 app.use((req, res) => {
