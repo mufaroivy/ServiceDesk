@@ -8,6 +8,7 @@ const {
 } = require('./config/db');
 
 const referenceRoutes = require('./routes/referenceRoutes');
+const authRoutes = require('./routes/authRoutes');
 
 const app = express();
 
@@ -49,6 +50,7 @@ app.get('/api/health', async (req, res) => {
 
 // Reference data routes
 app.use('/api', referenceRoutes);
+app.use('/api/auth', authRoutes);
 
 // Handle unknown routes
 app.use((req, res) => {
@@ -61,6 +63,14 @@ app.use((req, res) => {
 // Start the backend after verifying the database
 async function startServer() {
     try {
+        if (
+    !process.env.JWT_SECRET ||
+    process.env.JWT_SECRET.length < 32
+) {
+    throw new Error(
+        'JWT_SECRET is missing or insufficiently secure'
+    );
+}
         await testConnection();
 
         app.listen(PORT, '127.0.0.1', () => {
