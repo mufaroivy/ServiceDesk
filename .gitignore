@@ -14,9 +14,27 @@ release/
 # Logs
 *.log
 
-# Database backups
-*.dump
+# Database backups and exported data
 *.backup
+*.dump
+*.sql.gz
+service_desk_schema.sql
+ServiceDesk-backups/
+
+# Uploaded attachments
+uploads/
+
+# Logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Python environments
+venv/
+.venv/
+__pycache__/
 
 # Operating system files
 .DS_Store
@@ -24,3 +42,7 @@ Thumbs.db
 
 # Editor settings
 .vscode/
+
+# Next.js generated files
+.next/
+out/

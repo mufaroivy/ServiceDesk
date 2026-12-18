@@ -1,13 +1,35 @@
-import { Navigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+'use client';
 
-export default function ProtectedRoute({ children }) {
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '../context/AuthContext';
 
-    const { user } = useAuth()
+export default function ProtectedRoute({
+    children,
+    allowedRoles
+}) {
 
-    if (!user) {
-        return <Navigate to="/login" replace />
+    const { user } = useAuth();
+    const router = useRouter();
+
+    const permitted =
+        user &&
+        (!allowedRoles ||
+            allowedRoles.includes(user.role_name));
+
+    useEffect(() => {
+
+        if (!user) {
+            router.replace('/login');
+        } else if (!permitted) {
+            router.replace('/dashboard');
+        }
+
+    }, [user, permitted, router]);
+
+    if (!permitted) {
+        return null;
     }
 
-    return children
+    return children;
 }

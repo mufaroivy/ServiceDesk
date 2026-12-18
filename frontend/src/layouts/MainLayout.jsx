@@ -1,15 +1,34 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+
 import {
-    NavLink,
-    Outlet,
-    useNavigate
-} from 'react-router-dom'
+    usePathname,
+    useRouter
+} from 'next/navigation';
 
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/AuthContext';
 
-export default function MainLayout() {
+export default function MainLayout({ children }) {
 
-    const { user, logout } = useAuth()
-    const navigate = useNavigate()
+    const {
+        user,
+        logout,
+        switchRole
+    } = useAuth();
+
+    const router = useRouter();
+    const pathname = usePathname();
+
+    const [switching, setSwitching] = useState(false);
+    const [error, setError] = useState('');
+
+    if (!user) {
+        return null;
+    }
+
+    const activeRole = user.active_role || user.role_name;
 
     const links = [
         {
@@ -26,29 +45,84 @@ export default function MainLayout() {
             label: 'Help Centre',
             path: '/help-centre',
             icon: 'bi-question-circle'
+        },
+        {
+            label: 'My Profile',
+            path: '/profile',
+            icon: 'bi-person-circle'
         }
-    ]
+    ];
+
+    // Ticket submission permissions
 
     if ([
         'Requester',
         'Service Administrator'
-    ].includes(user.role_name)) {
+    ].includes(activeRole)) {
 
         links.splice(2, 0, {
             label: 'New ticket',
             path: '/tickets/new',
             icon: 'bi-plus-circle'
-        })
+        });
+
+    }
+
+    // Administrative navigation permissions
+
+    if ([
+        'Super Administrator',
+        'Service Administrator'
+    ].includes(activeRole)) {
+
+        links.push({
+            label: 'Audit Trail',
+            path: '/audit-trail',
+            icon: 'bi-clipboard-data'
+        });
+
+        links.push({
+            label: 'User Management',
+            path: '/user-management',
+            icon: 'bi-people'
+        });
+
+    }
+
+    async function handleRoleSwitch(event) {
+
+        setError('');
+        setSwitching(true);
+
+        try {
+
+            await switchRole(event.target.value);
+
+            router.replace('/dashboard');
+
+        } catch (error) {
+
+            setError(
+                error.response?.data?.message ||
+                'Unable to switch role'
+            );
+
+        } finally {
+
+            setSwitching(false);
+
+        }
     }
 
     function handleLogout() {
 
-        logout()
+        logout();
 
-        navigate('/login')
+        router.replace('/login');
     }
 
     return (
+
         <div className="app-layout">
 
             <aside className="sidebar">
@@ -69,14 +143,15 @@ export default function MainLayout() {
 
                     {links.map(link => (
 
-                        <NavLink
+                        <Link
                             key={link.path}
-                            to={link.path}
-                            end
-                            className={({ isActive }) =>
-                                `sidebar-link ${isActive
-                                    ? 'active'
-                                    : ''}`
+                            href={link.path}
+                            className={
+                                `sidebar-link ${
+                                    pathname === link.path
+                                        ? 'active'
+                                        : ''
+                                }`
                             }
                         >
 
@@ -84,7 +159,7 @@ export default function MainLayout() {
 
                             <span>{link.label}</span>
 
-                        </NavLink>
+                        </Link>
 
                     ))}
 
@@ -98,7 +173,43 @@ export default function MainLayout() {
 
                     </div>
 
-                    <small>{user.role_name}</small>
+                    <small>{activeRole}</small>
+
+                    {user.roles?.length > 1 && (
+
+                        <div className="mt-3">
+
+                            <label
+                                className="small mb-2"
+                                htmlFor="active-role"
+                            >
+                                Switch role
+                            </label>
+
+                            <select
+                                id="active-role"
+                                className="form-select form-select-sm"
+                                value={activeRole}
+                                onChange={handleRoleSwitch}
+                                disabled={switching}
+                            >
+
+                                {user.roles.map(role => (
+
+                                    <option
+                                        key={role}
+                                        value={role}
+                                    >
+                                        {role}
+                                    </option>
+
+                                ))}
+
+                            </select>
+
+                        </div>
+
+                    )}
 
                     <button
                         className="sidebar-logout"
@@ -121,24 +232,47 @@ export default function MainLayout() {
 
                     <span>IT Service Management</span>
 
-                    <div className="d-flex align-items-center gap-2">
+                    <Link
+                        href="/profile"
+                        className="d-flex align-items-center gap-2 text-decoration-none text-reset"
+                    >
 
                         <i className="bi bi-person-circle fs-4"></i>
 
                         <span>{user.first_name}</span>
 
-                    </div>
+                    </Link>
 
                 </header>
 
-                <main className="page-content">
+                <main
+                    className="page-content"
+                    key={activeRole}
+                >
 
-                    <Outlet />
+                    {error && (
+
+                        <div className="alert alert-danger">
+
+                            {error}
+
+                        </div>
+
+                    )}
+
+                    {children}
+
+                    <footer className="text-center text-secondary small mt-5 pb-3">
+
+                        © 2026 Mufaro Muzunze. All rights reserved.
+
+                    </footer>
 
                 </main>
 
             </div>
 
         </div>
-    )
+
+    );
 }

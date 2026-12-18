@@ -1,4 +1,7 @@
 const { pool } = require('../config/db');
+const {
+    serializeTicket
+} = require('../utils/ticketVisibility');
 
 const {
     queueTicketNotification
@@ -33,21 +36,61 @@ function sendError(res, error) {
     });
 }
 
-// Submit a new incident or service request
+// Retrieve categories for the ticket submission form
+
+async function getSubmissionCategories(req, res) {
+
+    try {
+
+        const result = await pool.query(`
+            SELECT
+                c.category_id,
+                c.category_name,
+                c.description
+            FROM public.categories c
+            WHERE c.is_active = TRUE
+            AND (
+                c.department_id IS NULL
+                OR EXISTS (
+                    SELECT 1
+                    FROM public.departments d
+                    WHERE d.department_id = c.department_id
+                    AND d.is_active = TRUE
+                )
+            )
+            ORDER BY
+                CASE
+                    WHEN c.category_name = 'Other'
+                    THEN 1
+                    ELSE 0
+                END,
+                c.category_name
+        `);
+
+        return res.json({
+            success: true,
+            data: result.rows
+        });
+
+    } catch (error) {
+
+        return sendError(res, error);
+
+    }
+}
+
+
+// Submit a new unclassified ticket
 
 async function createTicket(req, res) {
 
     const {
-        ticket_type,
         title,
         description,
-        category_id,
-        priority = 'Medium'
+        category_id
     } = req.body || {};
 
     if (
-        !validTicketTypes.includes(ticket_type) ||
-        !validPriorities.includes(priority) ||
         typeof title !== 'string' ||
         !title.trim() ||
         title.trim().length > 200 ||
@@ -58,55 +101,82 @@ async function createTicket(req, res) {
     ) {
         return res.status(400).json({
             success: false,
-            message: 'Invalid or incomplete ticket information'
+            message: 'Please provide a category, subject and description'
         });
     }
 
     let client;
 
     try {
+
         client = await pool.connect();
 
         await client.query('BEGIN');
 
-        await client.query(
-    "SELECT set_config('app.user_id', $1, true)",
-    [String(req.user.user_id)]
-);
+        await client.query(`
+            SELECT set_config(
+                'app.user_id',
+                $1,
+                TRUE
+            )
+        `, [String(req.user.user_id)]);
 
         const category = await client.query(`
-            SELECT category_id
-            FROM vw_help_centre
-            WHERE category_id = $1
+            SELECT c.category_id
+            FROM public.categories c
+            WHERE c.category_id = $1
+            AND c.is_active = TRUE
+            AND (
+                c.department_id IS NULL
+                OR EXISTS (
+                    SELECT 1
+                    FROM public.departments d
+                    WHERE d.department_id = c.department_id
+                    AND d.is_active = TRUE
+                )
+            )
         `, [category_id]);
 
         if (category.rows.length === 0) {
+
             await client.query('ROLLBACK');
 
             return res.status(400).json({
                 success: false,
                 message: 'Invalid or inactive category'
             });
+
         }
 
         const result = await client.query(`
-            INSERT INTO tickets (
-                ticket_type,
+            INSERT INTO public.tickets (
                 title,
                 description,
                 requester_id,
                 category_id,
-                priority
+                ticket_type,
+                priority,
+                department_id,
+                assigned_to,
+                status
             )
-            VALUES ($1, $2, $3, $4, $5, $6)
+            VALUES (
+                $1,
+                $2,
+                $3,
+                $4,
+                NULL,
+                NULL,
+                NULL,
+                NULL,
+                'New'
+            )
             RETURNING *
         `, [
-            ticket_type,
             title.trim(),
             description.trim(),
             req.user.user_id,
-            category_id,
-            priority
+            category_id
         ]);
 
         const ticket = result.rows[0];
@@ -115,33 +185,37 @@ async function createTicket(req, res) {
             client,
             ticket,
             'Ticket Submitted',
-            'Your ticket has been successfully submitted.'
+            'Your ticket has been received and is awaiting review by the Service Desk.'
         );
 
         await client.query(`
-            INSERT INTO audit_logs (
+            INSERT INTO public.audit_logs (
                 user_id,
                 action,
                 entity_type,
                 entity_id
             )
-            VALUES ($1, $2, $3, $4)
+            VALUES (
+                $1::INTEGER,
+                'CREATE_TICKET',
+                'ticket',
+                $2::BIGINT
+            )
         `, [
             req.user.user_id,
-            'CREATE_TICKET',
-            'ticket',
             ticket.ticket_id
         ]);
 
         await client.query('COMMIT');
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: 'Ticket submitted successfully',
-            data: ticket
+            data: serializeTicket(req.user, ticket)
         });
 
     } catch (error) {
+
         if (client) {
             await client.query('ROLLBACK');
         }
@@ -149,7 +223,11 @@ async function createTicket(req, res) {
         return sendError(res, error);
 
     } finally {
-        if (client) client.release();
+
+        if (client) {
+            client.release();
+        }
+
     }
 }
 
@@ -173,10 +251,12 @@ async function getTickets(req, res) {
         `, access.values);
 
         res.status(200).json({
-            success: true,
-            count: result.rowCount,
-            data: result.rows
-        });
+    success: true,
+    count: result.rowCount,
+    data: result.rows.map(ticket =>
+        serializeTicket(req.user, ticket)
+    )
+});
 
     } catch (error) {
         return sendError(res, error);
@@ -224,9 +304,12 @@ async function getTicketById(req, res) {
         }
 
         res.json({
-            success: true,
-            data: result.rows[0]
-        });
+    success: true,
+    data: serializeTicket(
+        req.user,
+        result.rows[0]
+    )
+});
 
     } catch (error) {
         return sendError(res, error);
@@ -594,13 +677,8 @@ async function updateTicketStatus(req, res) {
 
         const ticket = result.rows[0];
 
-        let message =
-            `Your ticket status has changed to ${status}.`;
-
-        if (status === 'Resolved') {
-            message +=
-                `\n\nResolution: ${resolution_notes.trim()}`;
-        }
+        const message =
+    `Your ticket status has changed to ${status}.`;
 
         await queueTicketNotification(
             client,
@@ -632,10 +710,10 @@ async function updateTicketStatus(req, res) {
         await client.query('COMMIT');
 
         res.json({
-            success: true,
-            message: 'Ticket status updated successfully',
-            data: ticket
-        });
+    success: true,
+    message: 'Ticket status updated successfully',
+    data: serializeTicket(req.user, ticket)
+});
 
     } catch (error) {
         if (client) {
@@ -795,11 +873,30 @@ async function getTicketHistory(req, res) {
             req.user.role_name !== 'Requester'
         ]);
 
-        res.json({
-            success: true,
-            history: history.rows,
-            comments: comments.rows
-        });
+        const isRequester =
+    (req.user.active_role || req.user.role_name)
+    === 'Requester';
+
+res.json({
+    success: true,
+
+    history: isRequester
+        ? history.rows.map(item => ({
+            previous_status: item.previous_status,
+            new_status: item.new_status,
+            changed_at: item.changed_at
+        }))
+        : history.rows,
+
+    comments: isRequester
+        ? comments.rows.map(comment => ({
+            comment_id: comment.comment_id,
+            comment_text: comment.comment_text,
+            created_at: comment.created_at,
+            author: 'Ticket conversation'
+        }))
+        : comments.rows
+});
 
     } catch (error) {
         return sendError(res, error);
@@ -807,6 +904,7 @@ async function getTicketHistory(req, res) {
 }
 
 module.exports = {
+    getSubmissionCategories,
     createTicket,
     getTickets,
     getTicketById,

@@ -52,6 +52,12 @@ app.get('/api/health', async (req, res) => {
 // Reference data routes
 app.use('/api', referenceRoutes);
 app.use('/api/auth', authRoutes);
+app.use(
+    '/api/audit-logs',
+    require('./routes/auditRoutes')
+);
+app.use('/api/ticket-exports', require('./routes/ticketExportRoutes'));
+app.use('/api/user-management', require('./routes/userManagementRoutes'));
 app.use('/api/tickets', ticketRoutes);
 
 // Handle unknown routes

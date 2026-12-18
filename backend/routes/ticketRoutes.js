@@ -6,6 +6,7 @@ const {
 } = require('../middleware/authMiddleware');
 
 const {
+    getSubmissionCategories,
     createTicket,
     getTickets,
     getTicketById,
@@ -17,10 +18,18 @@ const {
 
 const router = express.Router();
 
-// All ticket operations require authentication
 router.use(authenticate);
 
-// Submit a ticket
+// Categories for submitting tickets
+
+router.get(
+    '/categories',
+    authorize('Requester', 'Service Administrator'),
+    getSubmissionCategories
+);
+
+// Create a ticket
+
 router.post(
     '/',
     authorize('Requester', 'Service Administrator'),
@@ -28,12 +37,15 @@ router.post(
 );
 
 // Retrieve accessible tickets
+
 router.get('/', getTickets);
 
-// Retrieve a specific ticket
+// Retrieve one ticket
+
 router.get('/:id', getTicketById);
 
-// Assign a ticket
+// Assign or reassign tickets
+
 router.patch(
     '/:id/assign',
     authorize('Service Administrator'),
@@ -41,6 +53,7 @@ router.patch(
 );
 
 // Update ticket status
+
 router.patch(
     '/:id/status',
     authorize(
@@ -51,10 +64,23 @@ router.patch(
     updateTicketStatus
 );
 
-// Add ticket comments
-router.post('/:id/comments', addComment);
+// Add comments
+
+router.post(
+    '/:id/comments',
+    authorize(
+        'Requester',
+        'Service Administrator',
+        'IT Personnel'
+    ),
+    addComment
+);
 
 // Retrieve ticket history
-router.get('/:id/history', getTicketHistory);
+
+router.get(
+    '/:id/history',
+    getTicketHistory
+);
 
 module.exports = router;
