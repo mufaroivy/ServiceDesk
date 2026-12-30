@@ -24,9 +24,6 @@ ServiceDesk-backups/
 # Uploaded attachments
 uploads/
 
-# Logs
-*.log
-
 # Operating system files
 .DS_Store
 Thumbs.db
@@ -46,3 +43,20 @@ Thumbs.db
 # Next.js generated files
 .next/
 out/
+
+# Next.js generated files
+.next/
+out/
+.next-cache/
+next-env.d.ts
+*.tsbuildinfo
+
+# Production build files
+dist/
+build/
+coverage/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
