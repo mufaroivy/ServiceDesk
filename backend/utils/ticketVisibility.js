@@ -1,6 +1,7 @@
 function serializeTicket(user, ticket) {
 
-    const role = user.active_role || user.role_name;
+    const role =
+        user.active_role || user.role_name;
 
     if (role !== 'Requester') {
         return ticket;
@@ -17,7 +18,9 @@ function serializeTicket(user, ticket) {
         created_at: ticket.created_at,
         updated_at: ticket.updated_at,
         resolved_at: ticket.resolved_at,
-        closed_at: ticket.closed_at
+        closed_at: ticket.closed_at,
+        resolution_summary:
+            ticket.resolution_summary || null
     };
 }
 

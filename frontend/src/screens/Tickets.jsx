@@ -1,8 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/api';
+import TicketAssignment from '../components/TicketAssignment';
+import TicketWorkspace from '../components/TicketWorkspace';
+import TicketExtras from '../components/TicketExtras';
 
 const STATUSES = [
     'New',
@@ -39,9 +42,19 @@ export default function Tickets() {
     const [status, setStatus] = useState('');
     const [priority, setPriority] = useState('');
     const [department, setDepartment] = useState('');
+    const [escalationsOnly, setEscalationsOnly] =
+    useState(false);
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [success, setSuccess] = useState('');
+
+    const [refresh, setRefresh] = useState(0);
+    const ticketListRef = useRef(null);
+
+const ticketDetailsRef = useRef(null);
+
+const [scrollRequest, setScrollRequest] = useState(null);
 
     const [selectedTicket, setSelectedTicket] =
         useState(null);
@@ -53,16 +66,33 @@ export default function Tickets() {
         const controller = new AbortController();
 
         setLoading(true);
-        setSelectedTicket(null);
-        setError('');
+setError('');
 
         api.get('/tickets', {
             signal: controller.signal
         })
 
             .then(response => {
-                setTickets(response.data.data || []);
-            })
+
+    const updatedTickets =
+        response.data.data || [];
+
+    setTickets(updatedTickets);
+
+    setSelectedTicket(previous => {
+
+        if (!previous) return null;
+
+        return updatedTickets.find(item =>
+
+            String(item.ticket_id) ===
+            String(previous.ticket_id)
+
+        ) || null;
+
+    });
+
+})
 
             .catch(error => {
 
@@ -85,7 +115,37 @@ export default function Tickets() {
 
         return () => controller.abort();
 
-    }, [role, canViewTickets]);
+    }, [role, canViewTickets, refresh]);
+    useEffect(() => {
+
+    if (!scrollRequest) return;
+
+    const frame = requestAnimationFrame(() => {
+
+        const target =
+            scrollRequest.target === 'details'
+                ? ticketDetailsRef.current
+                : ticketListRef.current;
+
+        if (target) {
+
+            target.scrollIntoView({
+                behavior: window.matchMedia(
+                    '(prefers-reduced-motion: reduce)'
+                ).matches
+                    ? 'auto'
+                    : 'smooth',
+
+                block: 'start'
+            });
+
+        }
+
+    });
+
+    return () => cancelAnimationFrame(frame);
+
+}, [scrollRequest]);
 
     const departments = [
         ...new Set(
@@ -109,6 +169,12 @@ export default function Tickets() {
         return (
 
             text.includes(search.toLowerCase()) &&
+
+(
+    !isServiceAdmin ||
+    !escalationsOnly ||
+    ticket.escalation_pending
+) &&
 
             (!status || ticket.status === status) &&
 
@@ -136,6 +202,7 @@ export default function Tickets() {
         setStatus('');
         setPriority('');
         setDepartment('');
+        setEscalationsOnly(false);
 
     }
 
@@ -240,10 +307,17 @@ export default function Tickets() {
                                 className="btn btn-sm btn-outline-primary"
                                 onClick={() => {
 
-                                    resetFilters();
-                                    setStatus('New');
+    resetFilters();
 
-                                }}
+    setStatus('New');
+
+    setSelectedTicket(null);
+
+    setScrollRequest({
+        target: 'list'
+    });
+
+}}
                             >
                                 View new tickets
                             </button>
@@ -263,12 +337,52 @@ export default function Tickets() {
                             <h2>{tickets.length}</h2>
 
                             <button
-                                type="button"
-                                className="btn btn-sm btn-outline-secondary"
-                                onClick={resetFilters}
-                            >
-                                View all tickets
-                            </button>
+    type="button"
+    className="btn btn-sm btn-outline-secondary"
+    onClick={() => {
+
+        resetFilters();
+
+        setSelectedTicket(null);
+
+        setScrollRequest({
+            target: 'list'
+        });
+
+    }}
+>
+    View all tickets
+</button>
+
+<button
+    type="button"
+    className="btn btn-sm btn-outline-danger ms-2 mt-2"
+    onClick={() => {
+
+        resetFilters();
+
+        setEscalationsOnly(true);
+
+        setSelectedTicket(null);
+
+        setScrollRequest({
+            target: 'list'
+        });
+
+    }}
+>
+
+    <i className="bi bi-flag me-1"></i>
+
+    Escalated tickets (
+
+        {tickets.filter(ticket =>
+            ticket.escalation_pending
+        ).length}
+
+    )
+
+</button>
 
                         </div>
 
@@ -278,6 +392,28 @@ export default function Tickets() {
 
             )}
 
+            {success && (
+
+    <div
+        className="alert alert-success alert-dismissible"
+        role="status"
+    >
+
+        <i className="bi bi-check-circle me-2"></i>
+
+        {success}
+
+        <button
+            type="button"
+            className="btn-close"
+            onClick={() => setSuccess('')}
+            aria-label="Dismiss notification"
+        />
+
+    </div>
+
+)}
+
             {error && (
 
                 <div className="alert alert-danger">
@@ -286,9 +422,15 @@ export default function Tickets() {
 
             )}
 
-            <div className="content-card">
+            <div
+    className="content-card"
+    ref={ticketListRef}
+    style={{
+        scrollMarginTop: '90px'
+    }}
+>
 
-                <div className="row g-3 mb-4">
+    <div className="row g-3 mb-4">
 
                     <div className="col-md-8">
 
@@ -485,8 +627,27 @@ export default function Tickets() {
                                     <tr key={ticket.ticket_id}>
 
                                         <td className="fw-semibold text-primary">
-                                            {ticket.reference_number}
-                                        </td>
+
+    {ticket.reference_number}
+
+    {isServiceAdmin &&
+        ticket.escalation_pending && (
+
+            <div className="mt-1">
+
+                <span className="badge bg-danger">
+
+                    <i className="bi bi-flag me-1"></i>
+
+                    Escalated
+
+                </span>
+
+            </div>
+
+        )}
+
+</td>
 
                                         <td>{ticket.title}</td>
 
@@ -535,9 +696,15 @@ export default function Tickets() {
                                             <button
                                                 type="button"
                                                 className="btn btn-sm btn-outline-primary"
-                                                onClick={() =>
-                                                    setSelectedTicket(ticket)
-                                                }
+                                                onClick={() => {
+
+    setSelectedTicket(ticket);
+
+    setScrollRequest({
+        target: 'details'
+    });
+
+}}
                                             >
                                                 View details
                                             </button>
@@ -578,7 +745,13 @@ export default function Tickets() {
 
             {selectedTicket && (
 
-                <div className="content-card mt-4">
+    <div
+        className="content-card mt-4"
+        ref={ticketDetailsRef}
+        style={{
+            scrollMarginTop: '90px'
+        }}
+    >
 
                     <div className="d-flex justify-content-between
                         align-items-center mb-4">
@@ -707,16 +880,78 @@ export default function Tickets() {
                     </h6>
 
                     <div
-                        className="bg-light rounded p-3"
-                        style={{
-                            whiteSpace: 'pre-wrap',
-                            overflowWrap: 'anywhere'
-                        }}
-                    >
+    className="bg-light rounded p-3"
+    style={{
+        whiteSpace: 'pre-wrap',
+        overflowWrap: 'anywhere'
+    }}
+>
 
-                        {selectedTicket.description}
+    {selectedTicket.description}
 
-                    </div>
+</div>
+
+<TicketExtras
+
+    key={`extras-${selectedTicket.ticket_id}`}
+
+    ticket={selectedTicket}
+
+    onChanged={() => {
+
+        setRefresh(value => value + 1);
+
+    }}
+
+/>
+
+<TicketWorkspace
+
+    key={selectedTicket.ticket_id}
+
+    ticket={selectedTicket}
+
+    onStatusChanged={() => {
+
+        setRefresh(value => value + 1);
+
+    }}
+
+/>
+
+{isServiceAdmin && (
+
+    <TicketAssignment
+
+        key={
+            `${selectedTicket.ticket_id}-${selectedTicket.assignment_version}`
+        }
+
+        ticket={selectedTicket}
+
+        onSaved={message => {
+
+            setSuccess(message);
+
+            setSelectedTicket(null);
+
+            setRefresh(value => value + 1);
+
+        }}
+
+        onReload={() => {
+
+            setSuccess('');
+
+            setSelectedTicket(null);
+
+            setRefresh(value => value + 1);
+
+        }}
+
+    />
+
+)}
 
                 </div>
 

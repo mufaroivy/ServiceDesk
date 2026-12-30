@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const {privateKeys,validId,ok,csv,denied,isInternal,idEquals}=require('./read_only_regression.cjs');
+assert.deepEqual(privateKeys({title:'Test',status:'New',priority:null}),[]);
+assert.deepEqual(privateKeys({ticket_type:'Incident',priority:'Medium',department_id:2}),['ticket_type','priority','department_id']);
+assert.ok(validId('1')&&validId('9223372036854775807'));
+assert.ok(!validId('9223372036854775808')&&!validId('1 OR 1=1')&&!validId('0'));
+assert.ok(ok({status:200,json:{success:true}}));
+assert.ok(!ok({status:200,json:{success:false}}));
+assert.ok(csv({status:200,type:'text/csv; charset=utf-8'}));
+assert.ok(!csv({status:200,type:'text/html'}));
+assert.ok(denied({status:404})&&!denied({status:500}));
+assert.ok(isInternal('true')&&!isInternal('false'));
+assert.ok(idEquals(42,'42'));
+console.log('PASS: local regression runner validation helpers.');

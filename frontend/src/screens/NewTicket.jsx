@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import api from '../api/api';
+import AttachmentPicker from '../components/AttachmentPicker';
+import SupportAssistant from '../components/SupportAssistant';
 
 const EMPTY_FORM = {
     category_id: '',
@@ -14,6 +16,10 @@ export default function NewTicket() {
 
     const [categories, setCategories] = useState([]);
     const [form, setForm] = useState(EMPTY_FORM);
+    const [helpDraftNotice, setHelpDraftNotice] = useState('');
+    const [files, setFiles] = useState([]);
+    const [aiConsent, setAiConsent] = useState(false);
+    const [attachmentCount, setAttachmentCount] = useState(0);
 
     const [loadingCategories, setLoadingCategories] =
         useState(true);
@@ -30,8 +36,34 @@ export default function NewTicket() {
         api.get('/tickets/categories', {
             signal: controller.signal
         })
-            .then(response => {
-                setCategories(response.data.data || []);
+            .then(async response => {
+                if (controller.signal.aborted) return;
+                const available = response.data.data || [];
+                setCategories(available);
+                // The URL contains only an article ID, never a user's symptom text.
+                const articleId = new URLSearchParams(window.location.search).get('helpArticle');
+                if (!articleId) return;
+                if (!/^[1-9]\d{0,9}$/.test(articleId)) {
+                    setHelpDraftNotice('That Help Centre article is unavailable. Complete the form manually.');
+                    return;
+                }
+                try {
+                    const help = await api.get('/tickets/help-centre', { signal: controller.signal });
+                    if (controller.signal.aborted) return;
+                    const article = (help.data.data?.articles || []).find(a=>String(a.article_id)===articleId);
+                    if (!article) {
+                        setHelpDraftNotice('That Help Centre article is no longer available. Complete the form manually.');
+                        return;
+                    }
+                    const category = available.find(c=>String(c.category_id)===String(article.category_id));
+                    setForm(previous => {
+                        if (previous.title || previous.description || previous.category_id) return previous;
+                        return {...previous, title:String(article.title || '').slice(0,200), category_id:category?String(category.category_id):''};
+                    });
+                    setHelpDraftNotice('Help Centre draft ready. Review the suggested subject and category, then describe what happened and the checks you actually tried.');
+                } catch (err) {
+                    if (!controller.signal.aborted) setHelpDraftNotice('Unable to load the article draft. Complete the form manually.');
+                }
             })
             .catch(error => {
 
@@ -54,6 +86,22 @@ export default function NewTicket() {
         return () => controller.abort();
 
     }, []);
+
+    useEffect(() => {
+        if (submittedTicket || error) {
+            document.getElementById(submittedTicket ? 'ticket-confirmation' : 'ticket-submit-error')
+                ?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        }
+    }, [submittedTicket, error]);
+
+    useEffect(() => {
+        if (!loadingCategories && helpDraftNotice) {
+            const frame = requestAnimationFrame(() => document.getElementById('ticket-details-form')?.scrollIntoView({
+                block:'start', behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+            }));
+            return () => cancelAnimationFrame(frame);
+        }
+    }, [loadingCategories, helpDraftNotice]);
 
     function handleChange(event) {
 
@@ -89,12 +137,19 @@ export default function NewTicket() {
 
         try {
 
-            const response = await api.post('/tickets', {
-                category_id: Number(form.category_id),
-                title: form.title.trim(),
-                description: form.description.trim()
-            });
+            const payload = new FormData();
+            payload.append('category_id', form.category_id);
+            payload.append('title', form.title.trim());
+            payload.append('description', form.description.trim());
+            payload.append('ai_consent', String(aiConsent));
+            files.forEach(file => payload.append('files', file));
 
+            const response = await api.post('/tickets', payload, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+                timeout: 60000
+            });
+            setAttachmentCount(response.data.attachment_count || 0);
+            setFiles([]);
             setSubmittedTicket(response.data.data);
 
         } catch (error) {
@@ -114,16 +169,32 @@ export default function NewTicket() {
     function submitAnotherTicket() {
 
         setForm({ ...EMPTY_FORM });
+        setHelpDraftNotice('');
+        setAiConsent(false);
         setSubmittedTicket(null);
+        setFiles([]);
+        setAttachmentCount(0);
         setError('');
 
+    }
+
+    function scrollToForm() {
+        requestAnimationFrame(() => document.getElementById('ticket-details-form')?.scrollIntoView({
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            block: 'start'
+        }));
+    }
+
+    function useAssistantDraft(draft) {
+        setForm(previous => ({ ...previous, title: draft.title, description: draft.description }));
+        scrollToForm();
     }
 
     if (submittedTicket) {
 
         return (
 
-            <div className="content-card text-center p-5">
+            <div id="ticket-confirmation" className="content-card text-center p-5">
 
                 <i className="bi bi-check-circle-fill
                     text-success display-3">
@@ -165,6 +236,13 @@ export default function NewTicket() {
                     You can track its progress from the
                     Tickets page.
                 </p>
+
+                {attachmentCount > 0 && (
+                    <div className="alert alert-success" role="status">
+                        {attachmentCount} attachment(s) sent successfully with your ticket.
+                    </div>
+                )}
+
 
                 <div className="d-flex flex-wrap
                     justify-content-center gap-3 mt-4">
@@ -213,11 +291,16 @@ export default function NewTicket() {
 
             </div>
 
-            <div className="content-card ticket-form">
+            <SupportAssistant onDraft={useAssistantDraft} onManual={scrollToForm} disabled={submitting} />
+
+            <div id="ticket-details-form" className="content-card ticket-form" style={{scrollMarginTop: '90px'}}>
+
+                {helpDraftNotice && <div className="alert alert-info" role="status">{helpDraftNotice}</div>}
 
                 {error && (
 
                     <div
+                        id="ticket-submit-error"
                         className="alert alert-danger"
                         role="alert"
                     >
@@ -351,6 +434,18 @@ export default function NewTicket() {
 
                                 </div>
 
+                            </div>
+
+                            <div className="col-12">
+                                <AttachmentPicker files={files} setFiles={setFiles} disabled={submitting} />
+                            </div>
+
+                            <div className="col-12">
+                                <div className="form-check">
+                                    <input id="ticket-ai-consent" type="checkbox" className="form-check-input" checked={aiConsent} onChange={e => setAiConsent(e.target.checked)} />
+                                    <label htmlFor="ticket-ai-consent" className="form-check-label">Use online Gemini to suggest a classification to the Service Desk (optional)</label>
+                                    <small className="d-block text-secondary">If configured, this sends the subject and up to 4,000 characters of description to Google, not attachments. Use only fictional or non-confidential test information. Leave unchecked for local suggestions.</small>
+                                </div>
                             </div>
 
                             <div className="col-12">
