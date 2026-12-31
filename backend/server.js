@@ -13,7 +13,9 @@ const ticketRoutes = require('./routes/ticketRoutes');
 
 const app = express();
 
-const PORT = Number(process.env.PORT) || 5000;
+const PORT = Number(process.env.PORT || 5000);
+// Keep local development on loopback. Render explicitly sets BIND_HOST.
+const BIND_HOST = process.env.BIND_HOST || '127.0.0.1';
 
 // Middleware
 app.use(express.json());
@@ -72,21 +74,36 @@ app.use((req, res) => {
 async function startServer() {
     try {
         if (
-    !process.env.JWT_SECRET ||
-    process.env.JWT_SECRET.length < 32
-) {
-    throw new Error(
-        'JWT_SECRET is missing or insufficiently secure'
-    );
-}
+            !process.env.JWT_SECRET ||
+            process.env.JWT_SECRET.length < 32
+        ) {
+            throw new Error('JWT_SECRET is missing or insufficiently secure');
+        }
+        if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+            throw new Error('PORT must be a valid TCP port');
+        }
+        if (!['127.0.0.1', '0.0.0.0'].includes(BIND_HOST)) {
+            throw new Error('BIND_HOST must be 127.0.0.1 or 0.0.0.0');
+        }
+        if (BIND_HOST === '0.0.0.0') {
+            if (process.env.NODE_ENV !== 'production') {
+                throw new Error('Public hosting requires NODE_ENV=production');
+            }
+            if (process.env.DB_SSL !== 'true') {
+                throw new Error('Cloud hosting requires DB_SSL=true');
+            }
+        }
+
         await testConnection();
 
-        app.listen(PORT, '127.0.0.1', () => {
-            console.log(
-                `Service Desk API running on http://127.0.0.1:${PORT}`
-            );
+        const server = app.listen(PORT, BIND_HOST, () => {
+            console.log(`Service Desk API listening on ${BIND_HOST}:${PORT}`);
         });
 
+        server.on('error', error => {
+            console.error('HTTP server failed:', error.code || 'LISTEN_ERROR');
+            process.exit(1);
+        });
     } catch (error) {
         console.error('Failed to start server:');
         console.error(error.message);
