@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/api';
+
+const DEPARTMENT_ROLES = new Set(['IT Personnel', 'IT Department Manager']);
 
 const EMPTY_FILTERS = {
     search: '',
@@ -43,6 +45,49 @@ export default function UserManagement() {
     const [action, setAction] = useState('grant');
     const [selectedRole, setSelectedRole] = useState('');
     const [departmentId, setDepartmentId] = useState('');
+    const [rolePanelRequest, setRolePanelRequest] = useState(0);
+    const rolePanelRef = useRef(null);
+    const roleHeadingRef = useRef(null);
+    const successRef = useRef(null);
+    const errorRef = useRef(null);
+    const departmentRequired =
+        action === 'grant' && DEPARTMENT_ROLES.has(selectedRole);
+
+    // Run after React has mounted the selected user's management panel.
+    useEffect(() => {
+        if (!allowed || !selectedUser || !rolePanelRef.current) return;
+
+        const frame = window.requestAnimationFrame(() => {
+            const reduceMotion = window.matchMedia(
+                '(prefers-reduced-motion: reduce)'
+            ).matches;
+            roleHeadingRef.current?.focus({ preventScroll: true });
+            rolePanelRef.current?.scrollIntoView({
+                behavior: reduceMotion ? 'instant' : 'smooth',
+                block: 'start'
+            });
+        });
+
+        return () => window.cancelAnimationFrame(frame);
+    }, [allowed, selectedUser, rolePanelRequest]);
+
+    // Keep update results visible even when the user has scrolled down.
+    useEffect(() => {
+        if (!allowed || (!error && !success)) return;
+
+        const frame = window.requestAnimationFrame(() => {
+            const target = error ? errorRef.current : successRef.current;
+            const reduceMotion = window.matchMedia(
+                '(prefers-reduced-motion: reduce)'
+            ).matches;
+            target?.scrollIntoView({
+                behavior: reduceMotion ? 'instant' : 'smooth',
+                block: 'nearest'
+            });
+        });
+
+        return () => window.cancelAnimationFrame(frame);
+    }, [allowed, error, success]);
 
     useEffect(() => {
         if (!allowed) return;
@@ -141,6 +186,7 @@ export default function UserManagement() {
 
     function openRoleManagement(targetUser) {
         setSelectedUser(targetUser);
+        setRolePanelRequest(value => value + 1);
         setAction('grant');
         setSelectedRole('');
         setDepartmentId(
@@ -169,9 +215,10 @@ export default function UserManagement() {
         }
 
         if (
-            action === 'grant' &&
-            selectedRole === 'IT Personnel' &&
-            !departmentId
+            departmentRequired &&
+            !departments.some(department =>
+                String(department.department_id) === departmentId
+            )
         ) {
             setError('Please select an IT department.');
             return;
@@ -194,10 +241,7 @@ export default function UserManagement() {
                     role_name: selectedRole,
                     action,
                     department_id:
-                        selectedRole === 'IT Personnel' &&
-                        action === 'grant'
-                            ? Number(departmentId)
-                            : null
+                        departmentRequired ? Number(departmentId) : null
                 }
             );
 
@@ -276,14 +320,14 @@ export default function UserManagement() {
             </div>
 
             {success && (
-                <div className="alert alert-success" role="status">
+                <div ref={successRef} className="alert alert-success" role="status">
                     <i className="bi bi-check-circle me-2"></i>
                     {success}
                 </div>
             )}
 
-            {error && (
-                <div className="alert alert-danger" role="alert">
+            {error && !selectedUser && (
+                <div ref={errorRef} className="alert alert-danger" role="alert">
                     {error}
                 </div>
             )}
@@ -393,7 +437,11 @@ export default function UserManagement() {
             </div>
 
             {selectedUser && (
-                <div className="card border-primary shadow-sm mb-4">
+                <div
+                    ref={rolePanelRef}
+                    className="card border-primary shadow-sm mb-4"
+                    style={{ scrollMarginTop: '1rem' }}
+                >
 
                     <div className="card-body p-4">
 
@@ -401,7 +449,7 @@ export default function UserManagement() {
                             justify-content-between
                             align-items-center mb-3">
 
-                            <h5 className="mb-0">
+                            <h5 ref={roleHeadingRef} tabIndex={-1} className="mb-0">
                                 Manage roles
                             </h5>
 
@@ -444,6 +492,12 @@ export default function UserManagement() {
                             </div>
 
                         </div>
+
+                        {error && (
+                            <div ref={errorRef} className="alert alert-danger" role="alert">
+                                {error}
+                            </div>
+                        )}
 
                         <form onSubmit={saveRole}>
                             <fieldset disabled={saving}>
@@ -513,8 +567,7 @@ export default function UserManagement() {
 
                                     </div>
 
-                                    {action === 'grant' &&
-                                        selectedRole === 'IT Personnel' && (
+                                    {departmentRequired && (
 
                                         <div className="col-12">
 
@@ -564,7 +617,8 @@ export default function UserManagement() {
                                         }
                                         disabled={
                                             saving ||
-                                            !selectedRole
+                                            !selectedRole ||
+                                            (departmentRequired && !departmentId)
                                         }
                                     >
                                         {saving

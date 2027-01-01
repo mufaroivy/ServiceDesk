@@ -2,6 +2,7 @@ const { pool } = require('../config/db');
 
 const SUPER_ADMIN = 'Super Administrator';
 const SERVICE_ADMIN = 'Service Administrator';
+const DEPARTMENT_ROLES = new Set(['IT Personnel', 'IT Department Manager']);
 
 const MANAGEABLE_ROLES = [
     'Service Administrator',
@@ -229,11 +230,12 @@ async function manageUserRole(req, res) {
 
         if (
             action === 'grant' &&
-            role_name === 'IT Personnel'
+            DEPARTMENT_ROLES.has(role_name)
         ) {
             departmentId = Number(department_id);
 
             if (
+                !['string', 'number'].includes(typeof department_id) ||
                 !Number.isInteger(departmentId) ||
                 departmentId < 1 ||
                 departmentId > 2147483647
