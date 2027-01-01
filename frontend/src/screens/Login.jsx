@@ -271,6 +271,10 @@ export default function Login() {
                         </div>
 
 
+                        <div className="text-end mb-3">
+                            <Link href="/forgot-password">Forgot password?</Link>
+                        </div>
+
                         {/* Login button */}
 
                         <button
