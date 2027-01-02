@@ -26,8 +26,8 @@ export default function AiTriageRecommendation({ ticketId }) {
                         <div className="col-md-4"><span className="small text-secondary d-block">Suggested priority</span><strong>{data.suggested_priority}</strong></div>
                         <div className="col-md-4"><span className="small text-secondary d-block">Suggested department</span><strong>{data.department_name || 'Uncertain — review manually'}</strong></div>
                     </div>
-                    <p className="mb-1">{data.reason}</p>
-                    <small className="text-secondary">Source: {data.source}</small>
+                    <p className="mb-1">{typeof data.reason === 'string' ? data.reason.replace(/Gemini(?:\s*\([^)]*\))?/gi, 'AI') : data.reason}</p>
+                    <small className="text-secondary">Source: {/gemini/i.test(data.source || '') ? 'AI' : data.source}</small>
                 </>
             )}
         </section>

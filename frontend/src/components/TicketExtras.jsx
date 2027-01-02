@@ -478,7 +478,7 @@ function TicketExtrasContent({
                                     id="escalation-reason"
                                     className="form-control"
                                     rows={4}
-                                    minLength={5}
+
                                     maxLength={2000}
                                     value={reason}
                                     onChange={event =>
@@ -630,7 +630,7 @@ function TicketExtrasContent({
                                             className="form-control"
                                             rows={3}
                                             value={reviewNote}
-                                            minLength={5}
+
                                             maxLength={1000}
                                             onChange={event =>
                                                 setReviewNote(

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
+import { normalizeEmail } from '../utils/emailValidation.mjs';
 
 export default function Register() {
 
@@ -14,6 +15,7 @@ export default function Register() {
         first_name: '',
         last_name: '',
         email: '',
+        confirm_email: '',
         employee_number: '',
         password: '',
         confirm_password: ''
@@ -50,6 +52,9 @@ export default function Register() {
         rule => rule.valid
     );
 
+    const validEmail = Boolean(normalizeEmail(form.email));
+    const emailsMatch = validEmail && normalizeEmail(form.confirm_email) === normalizeEmail(form.email);
+
     const passwordsMatch =
         form.password === form.confirm_password;
 
@@ -67,6 +72,11 @@ export default function Register() {
 
         event.preventDefault();
         setError('');
+        if (loading) return;
+        if (!validEmail || !emailsMatch) {
+            setError('Enter a valid email address and ensure both email fields match.');
+            return;
+        }
 
         if (!validPassword) {
 
@@ -90,7 +100,8 @@ export default function Register() {
             await register({
                 first_name: form.first_name,
                 last_name: form.last_name,
-                email: form.email,
+                email: normalizeEmail(form.email),
+                confirm_email: normalizeEmail(form.confirm_email),
                 employee_number: form.employee_number,
                 password: form.password
             });
@@ -130,7 +141,8 @@ export default function Register() {
             name: 'email',
             label: 'Email address',
             type: 'email'
-        }
+        },
+        { name: 'confirm_email', label: 'Confirm email address', type: 'email' }
     ];
 
     return (
@@ -143,10 +155,10 @@ export default function Register() {
 
                     <i className="bi bi-headset text-primary fs-1"></i>
 
-                    <h2>Create your account</h2>
+                    <h2>Welcome</h2>
 
                     <p className="text-secondary">
-                        Register to access IT support.
+                        Create your account to access IT support.
                     </p>
 
                 </div>
@@ -177,8 +189,18 @@ export default function Register() {
                                 value={form[field.name]}
                                 onChange={handleChange}
                                 className="form-control"
+                                aria-invalid={field.name === 'email' ? Boolean(form.email && !validEmail) : field.name === 'confirm_email' ? Boolean(form.confirm_email && !emailsMatch) : undefined}
+                                autoComplete={field.name === 'email' ? 'email' : field.name === 'confirm_email' ? 'off' : undefined}
+                                maxLength={field.type === 'email' ? 254 : 50}
+                                disabled={loading}
                                 required
                             />
+                            {field.name === 'email' && form.email && !validEmail && (
+                                <small className="text-danger">Enter a valid email address.</small>
+                            )}
+                            {field.name === 'confirm_email' && form.confirm_email && !emailsMatch && (
+                                <small className="text-danger">Email addresses do not match.</small>
+                            )}
 
                         </div>
 
@@ -332,7 +354,7 @@ export default function Register() {
                         type="submit"
                         className="btn btn-primary w-100"
                         disabled={
-                            loading ||
+                            loading || !validEmail || !emailsMatch || !form.first_name.trim() || !form.last_name.trim() || !form.employee_number.trim() ||
                             !validPassword ||
                             !passwordsMatch
                         }

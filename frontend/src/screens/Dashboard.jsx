@@ -102,7 +102,7 @@ const showInternal = [
                         SERVICE DESK OVERVIEW
                     </div>
 
-                    <h2>Welcome back, {user.first_name}</h2>
+                    <h2>Welcome, {user.first_name}</h2>
 
                     <p className="text-secondary">
                         Monitor IT support requests and resolutions.

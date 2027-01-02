@@ -3,7 +3,8 @@
 import {
     useEffect,
     useState,
-    useRef
+    useRef,
+    useId
 } from 'react';
 
 import api from '../api/api';
@@ -23,6 +24,67 @@ const STATUS_LABELS = {
     'Reopened': 'Reopen ticket',
     'Cancelled': 'Cancel ticket'
 };
+
+// Native HTML dialog provides an accessible modal WITHOUT browser confirm chrome.
+function CancelTicketDialog({ reference, title, onKeep, onConfirm }) {
+    const dialogRef = useRef(null);
+    const keepRef = useRef(null);
+    const headingId = useId();
+    const detailsId = useId();
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        if (!dialog.open) dialog.showModal();
+        keepRef.current?.focus();
+        return () => { if (dialog.open) dialog.close(); };
+    }, []);
+
+    function finish(action) {
+        if (dialogRef.current?.open) dialogRef.current.close();
+        action();
+    }
+
+    return (
+        <dialog
+            ref={dialogRef}
+            aria-labelledby={headingId}
+            aria-describedby={detailsId}
+            className="border-0 rounded-4 shadow-lg p-4"
+            style={{
+                position: 'fixed', inset: 0, margin: 'auto',
+                width: 'min(92vw, 460px)', maxHeight: '90vh',
+                overflowY: 'auto', background: '#fff', color: '#172033'
+            }}
+            onCancel={event => { event.preventDefault(); finish(onKeep); }}
+        >
+            <div
+                className="d-flex align-items-center justify-content-center rounded-circle mb-3"
+                style={{ width: 48, height: 48, background: '#fff0ee', color: '#b42318' }}
+                aria-hidden="true"
+            >
+                <i className="bi bi-exclamation-triangle-fill fs-4"></i>
+            </div>
+            <h4 id={headingId} className="fw-bold mb-2">Cancel this ticket?</h4>
+            {(reference || title) && (
+                <div className="rounded p-3 bg-light mb-3" style={{ overflowWrap: 'anywhere' }}>
+                    {reference && <div className="small fw-semibold text-primary">{reference}</div>}
+                    {title && <div className="fw-semibold">{title}</div>}
+                </div>
+            )}
+            <p id={detailsId} className="text-secondary mb-4">
+                Cancelling will close this request for new messages. The ticket and its history
+                will remain available for your records. This action cannot be undone.
+            </p>
+            <div className="d-flex flex-wrap justify-content-end gap-2">
+                <button ref={keepRef} type="button" className="btn btn-outline-secondary"
+                    onClick={() => finish(onKeep)}>Keep ticket</button>
+                <button type="button" className="btn btn-danger"
+                    onClick={() => finish(onConfirm)}>Yes, cancel ticket</button>
+            </div>
+        </dialog>
+    );
+}
 
 export default function TicketWorkspace(props) {
     const { user } = useAuth();
@@ -51,6 +113,8 @@ function TicketWorkspaceContent({
     const [success, setSuccess] = useState('');
 
     const [nextStatus, setNextStatus] = useState('');
+    const [cancelRequest, setCancelRequest] = useState(null);
+    const statusRequestInFlight = useRef(false);
 
     const [resolutionSummary, setResolutionSummary] =
         useState('');
@@ -202,7 +266,7 @@ function TicketWorkspaceContent({
 
         event.preventDefault();
 
-        if ((!comment.trim() && !files.length) || saving) return;
+        if (((comment.trim().length > 0 && comment.trim().length < 5) || (!comment.trim() && !files.length)) || saving) return;
 
         setSaving(true);
         setError('');
@@ -259,83 +323,59 @@ function TicketWorkspaceContent({
 
     // Change status or submit public resolution feedback.
 
-    async function updateStatus(event) {
-
+    function updateStatus(event) {
         event.preventDefault();
+        if (!data || !nextStatus || saving || statusRequestInFlight.current || cancelRequest) return;
+        if (!data.allowedStatuses?.includes(nextStatus)) return;
+        if (nextStatus === 'Resolved' && resolutionSummary.trim().length < 5) return;
 
-        if (
-            !data ||
-            !nextStatus ||
-            saving
-        ) {
+        if (nextStatus === 'Cancelled') {
+            // Capture the version shown to the user. No API call until explicit confirmation.
+            setCancelRequest({ version: data.version });
             return;
         }
+        void submitStatus(nextStatus, data.version);
+    }
 
+    async function submitStatus(status, version) {
+        if (saving || statusRequestInFlight.current) return;
+        statusRequestInFlight.current = true;
+        setSaving(true);
         setError('');
         setSuccess('');
 
-        if (
-            nextStatus === 'Resolved' &&
-            !resolutionSummary.trim()
-        ) {
-
-            setError(
-                'Please explain how the issue was resolved.'
-            );
-
-            setScrollRequest({
-                target: 'feedback'
-            });
-
-            return;
-
-        }
-
-        setSaving(true);
-
         try {
-
             const response = await api.patch(
                 `/tickets/${ticket.ticket_id}/status`,
                 {
-                    status: nextStatus,
-
-                    resolution_summary:
-                        nextStatus === 'Resolved'
-                            ? resolutionSummary.trim()
-                            : '',
-
-                    ticket_version: data.version
+                    status,
+                    resolution_summary: status === 'Resolved' ? resolutionSummary.trim() : '',
+                    ticket_version: version
                 }
             );
 
-            setSuccess(response.data.message);
-
+            setSuccess(status === 'Cancelled'
+                ? `Ticket${ticket.reference_number ? ' ' + ticket.reference_number : ''} has been cancelled successfully. Its history remains available for your records.`
+                : response.data.message);
             setNextStatus('');
             setResolutionSummary('');
-
             reloadWorkspace('feedback');
-
             onStatusChanged?.();
-
         } catch (err) {
-
-            setError(
-                err.response?.data?.message ||
-                'Unable to update ticket status.'
-            );
-
-            setScrollRequest({
-                target: 'feedback'
-            });
-
+            setError(err.response?.data?.message || 'Unable to update ticket status.');
+            setScrollRequest({ target: 'feedback' });
         } finally {
-
+            statusRequestInFlight.current = false;
             setSaving(false);
-
         }
     }
 
+    function confirmCancellation() {
+        if (!cancelRequest) return;
+        const { version } = cancelRequest;
+        setCancelRequest(null);
+        void submitStatus('Cancelled', version);
+    }
 
     function handleStatusSelection(event) {
 
@@ -367,6 +407,15 @@ function TicketWorkspaceContent({
     return (
 
         <div className="border-top pt-4 mt-4">
+
+            {cancelRequest && (
+                <CancelTicketDialog
+                    reference={ticket.reference_number}
+                    title={ticket.title}
+                    onKeep={() => setCancelRequest(null)}
+                    onConfirm={confirmCancellation}
+                />
+            )}
 
             {role === 'Service Administrator' && <AiTriageRecommendation ticketId={ticket.ticket_id} />}
 
@@ -531,7 +580,7 @@ function TicketWorkspaceContent({
                             <h5 className="fw-semibold mb-3">
 
                                 {isRequester
-                                    ? 'Resolution actions'
+                                    ? 'Ticket actions'
                                     : 'Update ticket status'}
 
                             </h5>
@@ -632,7 +681,7 @@ function TicketWorkspaceContent({
                                                     : 'btn btn-primary'
                                         }
                                         disabled={
-                                            saving || !nextStatus
+                                            saving || !nextStatus || (nextStatus === 'Resolved' && resolutionSummary.trim().length < 5)
                                         }
                                     >
 
@@ -825,7 +874,7 @@ function TicketWorkspaceContent({
                                                 : 'btn btn-primary mt-3'
                                         }
                                         disabled={
-                                            saving || (!comment.trim() && !files.length)
+                                            saving || ((comment.trim().length > 0 && comment.trim().length < 5) || (!comment.trim() && !files.length))
                                         }
                                     >
 

@@ -202,8 +202,8 @@ export default function ManagementDashboard({ onBack }) {
     return <>
         <div className="page-heading mb-4">
             <div>
-                <h2 className="fw-bold">IT management overview</h2>
-                <p className="text-secondary mb-1">{activeRole} · {user?.first_name || ''}</p>
+                <h2 className="fw-bold">Welcome{user?.first_name ? `, ${user.first_name}` : ''}</h2>
+                <p className="text-secondary mb-1">{activeRole} · IT management overview</p>
                 <small className="text-secondary">{data ? 'Last updated: ' + stamp(data.generated_at) : 'Department and SLA performance'}</small>
             </div>
             <div className="d-flex flex-wrap gap-2">

@@ -179,7 +179,7 @@ async function assignTicket(req, res) {
         !validId(department_id) ||
         !validId(assigned_to) ||
         typeof assignment_notes !== 'string' ||
-        assignment_notes.length > 2000 ||
+        assignment_notes.length > 2000 || (assignment_notes.trim().length > 0 && assignment_notes.trim().length < 5) ||
         typeof assignment_version !== 'string' ||
         !assignment_version ||
         assignment_version.length > 100

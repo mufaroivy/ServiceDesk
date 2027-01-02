@@ -100,6 +100,7 @@ function getAllowedStatuses(user, ticket) {
 
     const permissions = {
         'Requester': [
+            'Cancelled',
             'Closed',
             'Reopened'
         ],
@@ -507,7 +508,7 @@ async function addComment(req, res) {
 
     if (
         typeof comment_text !== 'string' ||
-        !comment_text.trim() ||
+        comment_text.trim().length < 5 ||
         comment_text.length > 10000 ||
         typeof is_internal !== 'boolean'
     ) {
@@ -655,7 +656,7 @@ async function updateTicketStatus(req, res) {
         status === 'Resolved' &&
         (
             typeof resolution_summary !== 'string' ||
-            !resolution_summary.trim() ||
+            resolution_summary.trim().length < 5 ||
             resolution_summary.length > 5000
         )
     ) {
@@ -904,15 +905,15 @@ async function updateTicketStatus(req, res) {
             // Notify an eligible technician of a reopened ticket.
 
             if (
-                status === 'Reopened' &&
+                ['Reopened', 'Cancelled'].includes(status) &&
                 updatedTicket.assigned_to
             ) {
 
                 await queueTicketNotification(
                     client,
                     updatedTicket,
-                    'Ticket Reopened',
-                    'A ticket assigned to you has been reopened and requires further investigation.',
+                    `Ticket ${status}`,
+                    status === 'Cancelled' ? 'A ticket assigned to you has been cancelled.' : 'A ticket assigned to you has been reopened and requires further investigation.',
                     updatedTicket.assigned_to
                 );
 

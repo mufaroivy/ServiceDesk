@@ -97,7 +97,7 @@ async function createTicket(req, res) {
         !title.trim() ||
         title.trim().length > 200 ||
         typeof description !== 'string' ||
-        !description.trim() ||
+        description.trim().length < 5 ||
         description.length > 10000 ||
         !validId(category_id)
     ) {

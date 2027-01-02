@@ -6,11 +6,11 @@ A full-stack IT service management application that centralizes incident reporti
 
 ## Features
 
-- Account registration, authentication, profile management and email-based password recovery.
-- Ticket creation, unique references, classification, prioritization, assignment, escalation, resolution and feedback.
+- Account registration with email-format validation and confirmation, authentication, profile management and email-based password recovery.
+- Ticket creation, unique references, classification, prioritization, assignment, escalation, cancellation, resolution and feedback.
 - Role-aware dashboards, departmental reporting, user management and CSV exports.
 - Public conversations and internal notes, with scoped attachment access.
-- Help Centre and optional Gemini-assisted support and ticket recommendations.
+- Help Centre and optional AI-assisted support and ticket recommendations.
 - Audit trail for significant system actions.
 - Responsive Next.js interface with a separate Express REST API.
 
@@ -27,14 +27,14 @@ A full-stack IT service management application that centralizes incident reporti
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    U[Browser] -->|HTTPS| F[Vercel: Next.js frontend]
-    F -->|Same-origin API proxy| B[Render: Express API]
-    B -->|PostgreSQL TLS| D[(Neon PostgreSQL)]
-    B -->|HTTPS| E[Resend password recovery]
-    G[GitHub repository] -. deploy .-> F
-    G -. deploy .-> B
+```text
+GitHub (version control)
+       |                 |
+       v                 v
+Vercel frontend <--> Render API <--> Neon PostgreSQL
+                          |
+                          v
+                     Resend email
 ```
 
 The frontend forwards `/api/*` to the backend. Authentication and authorization are enforced by the API. Attachments are stored in PostgreSQL rather than in ephemeral web-server storage.
@@ -63,26 +63,7 @@ cd ../frontend
 npm ci
 ```
 
-Create a private `backend/.env` with the following configuration. Replace placeholders locally; never commit credentials. Your database must have the Service Desk schema, reference data and migrations applied, with an appropriately restricted application role.
-
-```dotenv
-NODE_ENV=development
-PORT=5000
-BIND_HOST=127.0.0.1
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_NAME=service_desk
-DB_USER=service_desk_app
-DB_PASSWORD=YOUR_PRIVATE_LOCAL_DATABASE_PASSWORD
-DB_SSL=false
-JWT_SECRET=YOUR_PRIVATE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
-JWT_EXPIRES_IN=1h
-AI_ENABLED=false
-EMAIL_ENABLED=false
-PASSWORD_RESET_EMAIL_ENABLED=false
-```
-
-In two separate terminals, run `npm run dev` in `backend` and `frontend`. Open http://localhost:3000/login. For optional password recovery configure a private Resend key, the application origin, a sender and a recipient allowlist. For hosted configuration, refer to the deployment settings below.
+Local setup requires an initialized development database and private application configuration. Run `npm run dev` separately in the backend and frontend, then visit http://localhost:3000/login.
 
 ## Project layout
 
@@ -93,23 +74,10 @@ database/  Database SQL and migrations
 tests/     Regression and password recovery tests
 ```
 
-## Deployment settings
-
-| Service | Setting |
-| --- | --- |
-| Vercel | Root: frontend; Next.js; npm ci; npm run build; default output |
-| Vercel | BACKEND_API_URL: HTTPS backend origin, no /api path |
-| Render | Root: backend; npm ci; npm start; /api/health |
-| Render | NODE_ENV=production; BIND_HOST=0.0.0.0; DB_SSL=true |
-| Neon | Production branch; restricted application role; TLS |
-| Resend | Private sending key and sender configuration on Render |
-
-Render uses its assigned PORT. Keep actual database credentials and JWT/Resend keys in the appropriate private environment settings.
-
 ## Testing
 
 ```bash
-node --test tests/password-recovery.test.cjs
+node --test tests/password-recovery.test.cjs tests/final-polish.test.cjs
 cd frontend
 npm run build
 ```
@@ -118,7 +86,7 @@ Run manual acceptance checks for authentication, role scope, ticket lifecycle, a
 
 ## Demo limitations and security
 
-This is a portfolio demonstration, not a production-certified service. Use fictional ticket data. The password recovery demo uses an approved inbox; general email delivery requires a verified sender domain and review of public endpoint abuse controls. AI assistance and ticket notification delivery are separate optional integrations and should not be considered working unless independently enabled and tested. Free hosting may introduce cold-start delays.
+This is a portfolio demonstration, not a production-certified service. Use fictional ticket data. Registration checks email syntax and matching confirmation, but does not verify mailbox ownership. Password recovery uses an approved demonstration inbox; general recovery email delivery requires a verified sender domain and review of public endpoint abuse controls. AI assistance and ticket notification delivery are separate optional integrations and should not be considered working unless independently enabled and tested. Free hosting may introduce cold-start delays.
 
 Before wider rollout, strengthen the legacy password policy, review rate limits and per-client abuse controls, verify email deliverability and perform independent security testing. Keep private configuration and backup files outside the repository.
 

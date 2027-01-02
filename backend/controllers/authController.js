@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { normalizeEmail } = require('../utils/emailValidation');
 const { pool } = require('../config/db');
 const { ROLES, getDefaultRole } = require('../utils/roles');
 const {
@@ -14,6 +15,7 @@ async function register(req, res) {
             first_name,
             last_name,
             email,
+            confirm_email,
             password,
             employee_number
         } = req.body || {};
@@ -37,15 +39,19 @@ async function register(req, res) {
             });
         }
 
-        const normalizedEmail = email.trim().toLowerCase();
+        const normalizedEmail = normalizeEmail(email);
 
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-            normalizedEmail
-        )) {
+        if (!normalizedEmail) {
             return res.status(400).json({
                 success: false,
                 message: 'Invalid email address'
             });
+        }
+
+        // Older clients may omit confirmation during a staggered deployment.
+        // Confirmation checks spelling only; it is not proof of inbox ownership.
+        if (confirm_email !== undefined && normalizeEmail(confirm_email) !== normalizedEmail) {
+            return res.status(400).json({success: false, message: 'Email addresses do not match'});
         }
 
         const passwordErrors = validatePassword(password);
@@ -146,7 +152,7 @@ if (passwordErrors.length > 0) {
             });
         }
 
-        console.error(error.message);
+        console.error('Registration failed:', error.code || 'REGISTRATION_ERROR');
 
         return res.status(500).json({
             success: false,
@@ -198,6 +204,9 @@ async function login(req, res) {
             });
         }
 
+        const normalizedEmail = normalizeEmail(email);
+        if (!normalizedEmail) return res.status(400).json({success: false, message: 'Enter a valid email address'});
+
         if (Buffer.byteLength(password, 'utf8') > 72) {
 
             await recordFailedLogin();
@@ -238,7 +247,7 @@ u.email_notifications_enabled,
             FROM public.users u
             WHERE LOWER(u.email) = $1
 
-        `, [email.trim().toLowerCase()]);
+        `, [normalizedEmail]);
 
         const user = result.rows[0];
 

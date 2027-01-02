@@ -118,7 +118,7 @@ export default function NewTicket() {
 
         event.preventDefault();
 
-        if (submitting || submittedTicket) return;
+        if (submitting || submittedTicket || form.description.trim().length < 5) return;
 
         setError('');
 
@@ -443,8 +443,7 @@ export default function NewTicket() {
                             <div className="col-12">
                                 <div className="form-check">
                                     <input id="ticket-ai-consent" type="checkbox" className="form-check-input" checked={aiConsent} onChange={e => setAiConsent(e.target.checked)} />
-                                    <label htmlFor="ticket-ai-consent" className="form-check-label">Use online Gemini to suggest a classification to the Service Desk (optional)</label>
-                                    <small className="d-block text-secondary">If configured, this sends the subject and up to 4,000 characters of description to Google, not attachments. Use only fictional or non-confidential test information. Leave unchecked for local suggestions.</small>
+                                    <label htmlFor="ticket-ai-consent" className="form-check-label">Use AI for classification (optional; sends ticket text to an external AI provider — omit sensitive information)</label>
                                 </div>
                             </div>
 
@@ -458,7 +457,7 @@ export default function NewTicket() {
                                         className="btn btn-primary"
                                         disabled={
                                             submitting ||
-                                            loadingCategories
+                                            loadingCategories || !form.category_id || !form.title.trim() || form.description.trim().length < 5
                                         }
                                     >
 

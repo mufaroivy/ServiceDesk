@@ -285,7 +285,7 @@ async function sendMessageWithAttachments(req, res) {
         files = validateBatch(req.files);
         const { comment_text = '', is_internal = 'false' } = req.body || {};
         if (typeof comment_text !== 'string' || comment_text.trim().length > 10000 ||
-            (!comment_text.trim() && !files.length) ||
+            ((comment_text.trim().length > 0 && comment_text.trim().length < 5) || (!comment_text.trim() && !files.length)) ||
             !['true', 'false', true, false].includes(is_internal)) {
             throw httpError(400, 'Write a message or choose an attachment.');
         }

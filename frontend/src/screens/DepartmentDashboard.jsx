@@ -146,7 +146,7 @@ export default function DepartmentDashboard() {
     return <>
         <div className="page-heading mb-4">
             <div>
-                <h2 className="fw-bold">Welcome back, {user?.first_name || 'IT Personnel'}</h2>
+                <h2 className="fw-bold">Welcome, {user?.first_name || 'IT Personnel'}</h2>
                 <p className="text-secondary mb-1">
                     {data?.department_name || 'IT Personnel workspace'}
                 </p>

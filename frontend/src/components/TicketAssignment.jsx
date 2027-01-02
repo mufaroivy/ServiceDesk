@@ -153,6 +153,7 @@ export default function TicketAssignment({
         }
 
         setError('');
+        if (assignmentChanged && form.assignment_notes.trim().length > 0 && form.assignment_notes.trim().length < 5) return;
 
         if (
             !form.ticket_type ||
@@ -561,7 +562,7 @@ export default function TicketAssignment({
                                     className="btn btn-primary"
                                     disabled={
                                         saving ||
-                                        conflict ||
+                                        conflict || (assignmentChanged && form.assignment_notes.trim().length > 0 && form.assignment_notes.trim().length < 5) ||
                                         !form.ticket_type ||
                                         !form.priority ||
                                         !form.department_id ||

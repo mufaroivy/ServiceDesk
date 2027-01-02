@@ -4,10 +4,10 @@ const { assistantReply, prepareRecommendation } = require('../services/ticketAiS
 
 async function getAssistantReply(req, res) {
     const { issue, answers = [], consent = false } = req.body || {};
-    if (typeof issue !== 'string' || !issue.trim() || issue.length > 2000 ||
+    if (typeof issue !== 'string' || issue.trim().length < 5 || issue.length > 2000 ||
         !Array.isArray(answers) || answers.length > 2 ||
         answers.some(a => !a || !questions.some(q => q.id === a.question_id) ||
-            typeof a.answer !== 'string' || !a.answer.trim() || a.answer.length > 500 ||
+            typeof a.answer !== 'string' || a.answer.trim().length < 5 || a.answer.length > 500 ||
             (a.question !== undefined && (typeof a.question !== 'string' || !a.question.trim() || a.question.length > 250))) ||
         new Set(answers.map(a => a.question_id)).size !== answers.length) {
         return res.status(400).json({ success: false, message: 'Enter a description of up to 2000 characters and at most two valid answers.' });

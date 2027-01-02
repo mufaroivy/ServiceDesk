@@ -75,7 +75,7 @@ async function prepareRecommendation(db, userId, title, description, categoryId,
         suggested_type: model.suggested_type,
         suggested_priority: model.suggested_priority,
         suggested_department_id: departments.find(d => d.department_name === model.department)?.department_id || null,
-        reason: 'Gemini (' + outcome.model + ') suggested a classification from the reported issue. Verify severity, scope and department before assigning.',
+        reason: 'AI suggested a classification from the reported issue. Verify severity, scope and department before assigning.',
         source: 'Gemini'
     };
 }

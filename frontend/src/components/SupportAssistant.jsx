@@ -5,13 +5,13 @@ import api from '../api/api';
 
 const LOCAL_REASONS = {
     local_selected: 'Local guidance selected',
-    not_configured: 'Local guidance — online AI is not configured',
+    not_configured: 'AI unavailable — showing local guidance',
     privacy_check: 'Local guidance — text may contain private information',
     rate_limit: 'Local guidance — online request limit reached',
-    configuration_error: 'Local guidance — online AI configuration error',
-    invalid_response: 'Local guidance — online response could not be used',
+    configuration_error: 'AI unavailable — showing local guidance',
+    invalid_response: 'AI unavailable — showing local guidance',
     security_guidance: 'Local guidance — approved security advice used',
-    unavailable: 'Local guidance — online models temporarily unavailable'
+    unavailable: 'AI unavailable — showing local guidance'
 };
 
 function scrollTo(element) {
@@ -34,7 +34,7 @@ export default function SupportAssistant({ onDraft, onManual, disabled }) {
 
     async function getReply(nextAnswers) {
         if (busy || disabled) return;
-        if (!issue.trim()) { setError('Describe the issue first.'); return; }
+        if (issue.trim().length < 5 || nextAnswers.some(item => item.answer.trim().length < 5)) return;
         setBusy(true);
         setError('');
         const controller = new AbortController();
@@ -82,15 +82,14 @@ export default function SupportAssistant({ onDraft, onManual, disabled }) {
                     <textarea id="assistant-issue" className="form-control mb-3" rows={3} maxLength={2000} value={issue} disabled={disabled || busy || !!reply} onChange={e => setIssue(e.target.value)} placeholder="For example, my printer shows Offline." />
                     <div className="form-check mb-3">
                         <input className="form-check-input" id="assistant-online" type="checkbox" checked={consent} disabled={disabled || busy || !!reply} onChange={e => setConsent(e.target.checked)} />
-                        <label className="form-check-label" htmlFor="assistant-online">Use online Gemini guidance for this conversation (optional)</label>
-                        <small className="d-block text-secondary">Sends your issue and follow-up answers to Google if configured. Use only fictional or non-confidential test information, never real employee details, passwords, or sensitive company information. Free-tier content may be used to improve Google products. Local guidance is always available.</small>
+                        <label className="form-check-label" htmlFor="assistant-online">Use AI guidance (optional; sends conversation text to an external AI provider — omit sensitive information)</label>
                     </div>
-                    {!reply && <button type="button" className="btn btn-primary" disabled={disabled || busy || !issue.trim()} onClick={() => getReply([])}>{busy ? 'Checking...' : 'Get help'}</button>}
+                    {!reply && <button type="button" className="btn btn-primary" disabled={disabled || busy || issue.trim().length < 5} onClick={() => getReply([])}>{busy ? 'Checking...' : 'Get help'}</button>}
                     <div ref={resultRef} style={{scrollMarginTop: '90px'}} aria-live="polite">
                         {error && <div className="alert alert-danger mt-3" role="alert">{error}</div>}
                         {reply && (
                             <div className="border rounded p-3 mt-3">
-                                <div className="small text-secondary mb-2">{reply.source === 'Gemini' ? 'Gemini • ' + reply.model : LOCAL_REASONS[reply.online_status] || 'Local guidance'}</div>
+                                <div className="small text-secondary mb-2">{reply.source === 'Gemini' ? 'AI guidance' : LOCAL_REASONS[reply.online_status] || 'Local guidance'}</div>
                                 {answers.map(item => <div key={item.question_id} className="mb-2"><strong>{item.question}</strong><p className="mb-1 text-secondary">{item.answer}</p></div>)}
                                 <h5 className="fw-semibold">{reply.article.title}</h5>
                                 {reply.assessment && <p>{reply.assessment}</p>}
@@ -100,7 +99,7 @@ export default function SupportAssistant({ onDraft, onManual, disabled }) {
                                     <div className="bg-light rounded p-3 mb-3">
                                         <label className="form-label fw-semibold" htmlFor="assistant-answer">{reply.question.text}</label>
                                         <textarea id="assistant-answer" className="form-control" maxLength={500} rows={2} value={answer} disabled={busy || disabled} onChange={e => setAnswer(e.target.value)} />
-                                        <button type="button" className="btn btn-outline-primary mt-2" disabled={busy || disabled || !answer.trim()} onClick={() => getReply([...answers, {question_id: reply.question.id, question: reply.question.text, answer: answer.trim()}])}>{busy ? 'Checking...' : 'Continue'}</button>
+                                        <button type="button" className="btn btn-outline-primary mt-2" disabled={busy || disabled || answer.trim().length < 5} onClick={() => getReply([...answers, {question_id: reply.question.id, question: reply.question.text, answer: answer.trim()}])}>{busy ? 'Checking...' : 'Continue'}</button>
                                         <small className="d-block text-secondary mt-2">Follow-up {answers.length + 1} of 2</small>
                                     </div>
                                 )}

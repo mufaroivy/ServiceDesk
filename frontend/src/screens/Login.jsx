@@ -4,13 +4,15 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
+import { normalizeEmail } from '../utils/emailValidation.mjs';
 
 export default function Login() {
 
-    const { login, user } = useAuth();
+    const { login, user, authReady, restoreError, retryRestore, logout } = useAuth();
     const router = useRouter();
 
     const [email, setEmail] = useState('');
+    const [emailTouched, setEmailTouched] = useState(false);
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -52,11 +54,15 @@ export default function Login() {
         event.preventDefault();
 
         setError('');
+        if (!normalizeEmail(email)) {
+            setError('Enter a valid email address.');
+            return;
+        }
         setLoading(true);
 
         try {
 
-            await login(email, password);
+            await login(normalizeEmail(email), password);
 
             router.replace('/dashboard');
 
@@ -76,6 +82,8 @@ export default function Login() {
 
 
     // All React hooks must appear before this return
+    if (!authReady) return <div className="p-4 text-center" role="status">Restoring your session…</div>;
+    if (restoreError) return <div className="p-4 text-center"><p role="alert">{restoreError}</p><button type="button" className="btn btn-primary me-2" onClick={retryRestore}>Try again</button><button type="button" className="btn btn-outline-secondary" onClick={logout}>Sign in again</button></div>;
     if (user) {
         return null;
     }
@@ -139,7 +147,7 @@ export default function Login() {
 
                 <div className="auth-form">
 
-                    <h2>Welcome back</h2>
+                    <h2>Welcome</h2>
 
                     <p className="text-secondary mb-4">
 
@@ -204,11 +212,16 @@ export default function Login() {
                                 placeholder="name@company.com"
                                 value={email}
                                 autoComplete="email"
+                                onBlur={() => setEmailTouched(true)}
+                                aria-invalid={emailTouched && Boolean(email) && !normalizeEmail(email)}
                                 onChange={event =>
                                     setEmail(event.target.value)
                                 }
                                 required
                             />
+                            {emailTouched && email && !normalizeEmail(email) && (
+                                <small className="text-danger">Enter a valid email address.</small>
+                            )}
 
                         </div>
 
@@ -280,7 +293,7 @@ export default function Login() {
                         <button
                             type="submit"
                             className="btn btn-primary w-100"
-                            disabled={loading}
+                            disabled={loading || !normalizeEmail(email) || !password}
                         >
 
                             {loading
